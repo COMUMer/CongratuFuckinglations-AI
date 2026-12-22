@@ -22,6 +22,7 @@ import { PAYMENT_TYPES } from '../constants'
 import {
   dispatchSelectedPayment,
   isStripePayment,
+  isUSDTPayment,
   isWaffoPayment,
   isWaffoPancakePayment,
 } from './payment'
@@ -33,6 +34,13 @@ describe('payment type classification', () => {
     expect(isWaffoPancakePayment(PAYMENT_TYPES.WAFFO_PANCAKE)).toBe(true)
     expect(isWaffoPancakePayment(PAYMENT_TYPES.WAFFO)).toBe(false)
     expect(isStripePayment(PAYMENT_TYPES.STRIPE)).toBe(true)
+  })
+
+  test('recognizes both USDT networks as USDT payments', () => {
+    expect(isUSDTPayment(PAYMENT_TYPES.USDT_TRC20)).toBe(true)
+    expect(isUSDTPayment(PAYMENT_TYPES.USDT_ERC20)).toBe(true)
+    expect(isUSDTPayment(PAYMENT_TYPES.ALIPAY)).toBe(false)
+    expect(isUSDTPayment(PAYMENT_TYPES.STRIPE)).toBe(false)
   })
 })
 
@@ -61,6 +69,28 @@ describe('payment dispatch', () => {
 
     expect(success).toBe(true)
     expect(calls).toEqual(['waffo:120:3'])
+  })
+
+  test('routes both USDT networks through the regular payment processor', async () => {
+    for (const type of [PAYMENT_TYPES.USDT_TRC20, PAYMENT_TYPES.USDT_ERC20]) {
+      const calls: string[] = []
+      const success = await dispatchSelectedPayment(
+        { name: 'USDT', type },
+        120,
+        null,
+        {
+          regular: async (amount, paymentType) => {
+            calls.push(`${paymentType}:${amount}`)
+            return true
+          },
+          waffo: async () => false,
+          waffoPancake: async () => false,
+        }
+      )
+
+      expect(success).toBe(true)
+      expect(calls).toEqual([`${type}:120`])
+    }
   })
 
   test('does not create a Waffo order without a selected method index', async () => {

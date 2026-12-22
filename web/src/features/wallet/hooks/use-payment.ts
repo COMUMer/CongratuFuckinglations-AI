@@ -29,10 +29,12 @@ import {
   calculateWaffoPancakeAmount,
   requestPayment,
   requestStripePayment,
+  requestUSDTPayment,
   isApiSuccess,
 } from '../api'
 import {
   isStripePayment,
+  isUSDTPayment,
   isWaffoPayment,
   isWaffoPancakePayment,
   submitPaymentForm,
@@ -114,7 +116,27 @@ export function usePayment() {
         setProcessing(true)
 
         const isStripe = isStripePayment(paymentType)
+        const isUSDT = isUSDTPayment(paymentType)
         const amount = Math.floor(topupAmount)
+
+        if (isUSDT) {
+          const response = await requestUSDTPayment({
+            amount,
+            payment_method: paymentType,
+          })
+          if (!isApiSuccess(response)) {
+            handleServerError(response, i18next.t('Payment request failed'))
+            return false
+          }
+          const paymentUrl = response.data?.payment_url
+          if (paymentUrl) {
+            window.open(paymentUrl, '_blank')
+            toast.success(i18next.t('Redirecting to payment page...'))
+            return true
+          }
+          handleServerError(response, i18next.t('Payment request failed'))
+          return false
+        }
 
         const response = isStripe
           ? await requestStripePayment({

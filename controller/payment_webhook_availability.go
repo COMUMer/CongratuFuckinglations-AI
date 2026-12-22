@@ -113,3 +113,16 @@ func isEpayWebhookConfigured() bool {
 func isEpayWebhookEnabled() bool {
 	return isEpayTopUpEnabled()
 }
+
+func isUSDTTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() {
+		return false
+	}
+	ps := operation_setting.GetPaymentSetting()
+	if !ps.USDTEnabled || (!ps.USDTTronEnabled && !ps.USDTEthereumEnabled) {
+		return false
+	}
+	return strings.TrimSpace(ps.EpusdtBaseURL) != "" &&
+		strings.TrimSpace(ps.EpusdtPID) != "" &&
+		strings.TrimSpace(ps.EpusdtSecret) != ""
+}

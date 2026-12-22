@@ -42,6 +42,15 @@ export type StripePaymentResponse = ApiResponse<{ pay_link: string }>
 export type AffiliateCodeResponse = ApiResponse<string>
 export type AffiliateTransferResponse = ApiResponse
 export type CreemPaymentResponse = ApiResponse<{ checkout_url: string }>
+export type USDTPaymentResponse = ApiResponse<{
+  payment_url: string
+  order_id?: string
+  trade_id?: string
+  actual_amount?: number
+  token?: string
+  network?: string
+  expiration_time?: number
+}>
 export type WaffoPaymentResponse = ApiResponse<
   { payment_url?: string } | string
 >
@@ -150,6 +159,10 @@ export interface TopupInfo {
   enable_waffo_pancake_topup?: boolean
   /** Minimum topup amount for Waffo Pancake */
   waffo_pancake_min_topup?: number
+  /** Whether USDT topup is enabled */
+  enable_usdt_topup?: boolean
+  /** Minimum topup amount for USDT */
+  usdt_min_topup?: number
   /** Whether redemption code usage is enabled */
   enable_redemption?: boolean
   /** Whether compliance confirmation has been completed */

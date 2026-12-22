@@ -63,6 +63,8 @@ export const PAYMENT_METHOD_NAMES: Record<string, string> = {
   alipay: 'Alipay',
   wxpay: 'WeChat Pay',
   waffo: 'Waffo',
+  usdt_trc20: 'USDT (TRC20)',
+  usdt_erc20: 'USDT (ERC20)',
 }
 
 /**

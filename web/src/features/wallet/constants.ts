@@ -36,6 +36,8 @@ export const PAYMENT_TYPES = {
   CREEM: 'creem',
   WAFFO: 'waffo',
   WAFFO_PANCAKE: 'waffo_pancake',
+  USDT_TRC20: 'usdt_trc20',
+  USDT_ERC20: 'usdt_erc20',
 } as const
 
 /**
@@ -53,6 +55,8 @@ export const PAYMENT_ICON_COLORS = {
   [PAYMENT_TYPES.CREEM]: '#6366F1',
   [PAYMENT_TYPES.WAFFO]: '#2563EB',
   [PAYMENT_TYPES.WAFFO_PANCAKE]: '#F97316',
+  [PAYMENT_TYPES.USDT_TRC20]: '#26A17B',
+  [PAYMENT_TYPES.USDT_ERC20]: '#26A17B',
 } as const
 
 /**

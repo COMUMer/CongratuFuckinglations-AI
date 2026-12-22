@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -97,12 +98,38 @@ func GetTopUpInfo(c *gin.Context) {
 		}
 	}
 
+	enableUSDT := isUSDTTopUpEnabled()
+	if enableUSDT {
+		ps := operation_setting.GetPaymentSetting()
+		minTopUp := strconv.FormatInt(requestUSDTMinTopUp(), 10)
+		if ps.USDTTronEnabled && !slices.ContainsFunc(payMethods, func(method map[string]string) bool {
+			return method["type"] == model.PaymentMethodUSDTTRC20
+		}) {
+			payMethods = append(payMethods, map[string]string{
+				"name":      "USDT (TRC20)",
+				"type":      model.PaymentMethodUSDTTRC20,
+				"min_topup": minTopUp,
+			})
+		}
+		if ps.USDTEthereumEnabled && !slices.ContainsFunc(payMethods, func(method map[string]string) bool {
+			return method["type"] == model.PaymentMethodUSDTERC20
+		}) {
+			payMethods = append(payMethods, map[string]string{
+				"name":      "USDT (ERC20)",
+				"type":      model.PaymentMethodUSDTERC20,
+				"min_topup": minTopUp,
+			})
+		}
+	}
+
 	data := gin.H{
 		"enable_online_topup":              isEpayTopUpEnabled(),
 		"enable_stripe_topup":              isStripeTopUpEnabled(),
 		"enable_creem_topup":               isCreemTopUpEnabled(),
 		"enable_waffo_topup":               enableWaffo,
 		"enable_waffo_pancake_topup":       enableWaffoPancake,
+		"enable_usdt_topup":                enableUSDT,
+		"usdt_min_topup":                   requestUSDTMinTopUp(),
 		"enable_redemption":                complianceConfirmed,
 		"payment_compliance_confirmed":     complianceConfirmed,
 		"payment_compliance_terms_version": operation_setting.CurrentComplianceTermsVersion,

@@ -323,6 +323,13 @@ export type BillingSettings = {
   'payment_setting.compliance_confirmed_at': number
   'payment_setting.compliance_confirmed_by': number
   'payment_setting.compliance_confirmed_ip': string
+  'payment_setting.usdt_enabled': boolean
+  'payment_setting.epusdt_base_url': string
+  'payment_setting.epusdt_pid': string
+  'payment_setting.epusdt_secret': string
+  'payment_setting.usdt_tron_enabled': boolean
+  'payment_setting.usdt_ethereum_enabled': boolean
+  'payment_setting.usdt_min_topup': number
   StripeApiSecret: string
   StripeWebhookSecret: string
   StripePriceId: string

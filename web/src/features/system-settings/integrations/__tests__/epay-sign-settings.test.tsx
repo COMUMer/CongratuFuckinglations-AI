@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,6 +39,13 @@ const defaults: PaymentValues = {
   EpayPlatformPublicKey: '',
   Price: 7.3,
   MinTopUp: 1,
+  USDTEnabled: false,
+  EpusdtBaseURL: '',
+  EpusdtPID: '',
+  EpusdtSecret: '',
+  USDTTronEnabled: true,
+  USDTEthereumEnabled: true,
+  USDTMinTopUp: 1,
   CustomCallbackAddress: '',
   PayMethods: '[]',
   AmountOptions: '[]',
@@ -95,7 +102,10 @@ function PaymentFixture(props: { values: PaymentValues }) {
   )
 }
 
-async function openEpayTab(values: Partial<PaymentValues> = {}) {
+async function openPaymentTab(
+  values: Partial<PaymentValues> = {},
+  tabName = 'Epay'
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -105,8 +115,12 @@ async function openEpayTab(values: Partial<PaymentValues> = {}) {
     </QueryClientProvider>
   )
   const user = userEvent.setup()
-  await user.click(screen.getByRole('tab', { name: 'Epay' }))
+  await user.click(screen.getByRole('tab', { name: tabName }))
   return user
+}
+
+async function openEpayTab(values: Partial<PaymentValues> = {}) {
+  return openPaymentTab(values, 'Epay')
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -195,5 +209,55 @@ describe('Epay signature type', () => {
       })
     )
     expect(request).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('USDT settings', () => {
+  it('saves gateway credentials, network toggles and minimum top-up', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = await openPaymentTab({}, 'USDT')
+
+    await user.click(
+      screen.getByRole('switch', { name: 'Enable USDT payment' })
+    )
+    await user.type(
+      screen.getByRole('textbox', { name: 'Epusdt gateway URL' }),
+      'https://pay.example.com/'
+    )
+    await user.type(
+      screen.getByRole('textbox', { name: 'Epusdt merchant PID' }),
+      '1000'
+    )
+    await user.type(
+      screen.getByLabelText('Epusdt merchant secret'),
+      'merchant-secret'
+    )
+    await user.click(screen.getByRole('switch', { name: 'ERC20 (Ethereum)' }))
+    const minTopUp = screen.getByRole('spinbutton', {
+      name: 'Minimum top-up (USD)',
+    })
+    fireEvent.change(minTopUp, { target: { value: '5' } })
+    await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+
+    const expected = [
+      { key: 'payment_setting.usdt_enabled', value: true },
+      {
+        key: 'payment_setting.epusdt_base_url',
+        value: 'https://pay.example.com',
+      },
+      { key: 'payment_setting.epusdt_pid', value: '1000' },
+      {
+        key: 'payment_setting.epusdt_secret',
+        value: 'merchant-secret',
+      },
+      { key: 'payment_setting.usdt_ethereum_enabled', value: false },
+      { key: 'payment_setting.usdt_min_topup', value: 5 },
+    ]
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(expected.length))
+    for (const update of expected) {
+      expect(request).toHaveBeenCalledWith('/api/option/', update)
+    }
   })
 })

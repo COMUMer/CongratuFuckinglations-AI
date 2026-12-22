@@ -22,6 +22,15 @@ type PaymentSetting struct {
 	EpaySignType           string `json:"epay_sign_type"`
 	EpayMerchantPrivateKey string `json:"epay_merchant_private_key"`
 	EpayPlatformPublicKey  string `json:"epay_platform_public_key"`
+
+	// USDT 充值通过 Epusdt GMPay 商户接口接入，TRC20 对应 tron，ERC20 对应 ethereum。
+	USDTEnabled         bool   `json:"usdt_enabled"`
+	EpusdtBaseURL       string `json:"epusdt_base_url"`
+	EpusdtPID           string `json:"epusdt_pid"`
+	EpusdtSecret        string `json:"epusdt_secret"`
+	USDTTronEnabled     bool   `json:"usdt_tron_enabled"`
+	USDTEthereumEnabled bool   `json:"usdt_ethereum_enabled"`
+	USDTMinTopUp        int    `json:"usdt_min_topup"`
 }
 
 const CurrentComplianceTermsVersion = "v1"
@@ -40,7 +49,10 @@ var paymentSetting = PaymentSetting{
 	AmountOptions:  []int{10, 20, 50, 100, 200, 500},
 	AmountDiscount: map[int]float64{},
 	// 没有保存过签名方式的站点按 MD5 运行，升级后行为不变。
-	EpaySignType: EpaySignTypeMD5,
+	EpaySignType:        EpaySignTypeMD5,
+	USDTTronEnabled:     true,
+	USDTEthereumEnabled: true,
+	USDTMinTopUp:        1,
 }
 
 func init() {

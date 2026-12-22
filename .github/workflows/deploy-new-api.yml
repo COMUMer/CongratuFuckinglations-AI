@@ -1,0 +1,195 @@
+name: Deploy new-api (comum/rc51)
+
+# 推送 comum/rc51 时：
+# 1) 构建 linux/amd64 镜像并推送到 GHCR
+# 2) SSH 到目标服务器，启动 PostgreSQL/Redis，拉取镜像并通过 docker compose 更新 new-api
+# 3) 健康检查失败时自动回滚到上一个镜像
+#
+# 需要配置的 GitHub Secrets:
+#   DEPLOY_HOST        目标服务器 IP，例如 157.254.27.219
+#   DEPLOY_USER        SSH 用户，例如 comum
+#   DEPLOY_SSH_KEY     专用 SSH 私钥
+#   DEPLOY_KNOWN_HOSTS 可选，ssh-keyscan -H 157.254.27.219 的输出
+#
+# 可选 Secrets（GHCR 包为私有且服务器尚未 docker login ghcr.io 时）：
+#   GHCR_PULL_USERNAME GitHub 用户名
+#   GHCR_PULL_TOKEN    具有 read:packages 权限的 PAT
+#
+# 可选 Repository Variables:
+#   DEPLOY_PORT        SSH 端口，默认 22
+#   DEPLOY_PATH        服务器部署目录，默认 /opt/new-api
+#
+# 服务器首次部署前需要：
+#   - 在 DEPLOY_PATH 下放置 .env（参考 deploy/.env.example），填写 PostgreSQL/Redis 密码
+#   - 服务器上用部署用户执行过一次 docker login ghcr.io，或把 GHCR 包设为公开
+on:
+  push:
+    branches:
+      - comum/rc51
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-comum-rc51
+  cancel-in-progress: false
+
+env:
+  IMAGE_REPOSITORY: ghcr.io/comumer/congratufuckinglations-ai
+
+jobs:
+  build:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4 # v4.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_REPOSITORY }}:sha-${{ github.sha }}
+            ${{ env.IMAGE_REPOSITORY }}:comum-rc51
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+  deploy:
+    name: Deploy to target server
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/new-api' }}
+      GHCR_PULL_USERNAME: ${{ secrets.GHCR_PULL_USERNAME }}
+      GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "${SSH_PRIVATE_KEY:-}"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          if [ -n "${SSH_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          else
+            ssh-keyscan -H "$DEPLOY_HOST" > "$HOME/.ssh/known_hosts"
+          fi
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Upload compose file
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/deploy_key" -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "mkdir -p '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs'"
+          scp -i "$HOME/.ssh/deploy_key" -P "$DEPLOY_PORT" \
+            -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            deploy/compose.yaml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/compose.yaml"
+
+      - name: Deploy container
+        run: |
+          set -euo pipefail
+          if [ -n "${GHCR_PULL_USERNAME:-}" ] && [ -n "${GHCR_PULL_TOKEN:-}" ]; then
+            printf '%s' "$GHCR_PULL_TOKEN" | ssh -i "$HOME/.ssh/deploy_key" -p "$DEPLOY_PORT" \
+              -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST" \
+              "docker login ghcr.io -u '$GHCR_PULL_USERNAME' --password-stdin"
+          fi
+          IMAGE="$IMAGE_REPOSITORY:sha-${{ github.sha }}"
+          ssh -i "$HOME/.ssh/deploy_key" -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "DEPLOY_PATH='$DEPLOY_PATH' NEW_API_IMAGE='$IMAGE' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          test -f .env || { echo "missing $DEPLOY_PATH/.env; copy deploy/.env.example and fill it first" >&2; exit 1; }
+
+          previous="$(docker inspect new-api --format '{{.Config.Image}}' 2>/dev/null || true)"
+          if [ -n "$previous" ]; then
+            printf '%s\n' "$previous" > .previous_image
+          fi
+
+          docker compose --env-file .env -f compose.yaml up -d postgres redis
+
+          dependencies_ready=0
+          for _ in $(seq 1 45); do
+            postgres_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' postgres 2>/dev/null || true)"
+            redis_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' redis 2>/dev/null || true)"
+            if [ "$postgres_health" = "healthy" ] && [ "$redis_health" = "healthy" ]; then
+              dependencies_ready=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$dependencies_ready" -ne 1 ]; then
+            echo "postgres/redis did not become healthy; recent logs:" >&2
+            docker logs --tail 50 postgres >&2 || true
+            docker logs --tail 50 redis >&2 || true
+            exit 1
+          fi
+
+          docker compose --env-file .env -f compose.yaml pull new-api
+          NEW_API_IMAGE="$NEW_API_IMAGE" docker compose --env-file .env -f compose.yaml up -d --no-deps new-api
+
+          healthy=0
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://127.0.0.1:3000/api/status >/dev/null 2>&1; then
+              healthy=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$healthy" -ne 1 ]; then
+            echo "health check failed; recent logs:" >&2
+            docker logs --tail 100 new-api >&2 || true
+            if [ -n "$previous" ]; then
+              echo "rolling back to $previous" >&2
+              NEW_API_IMAGE="$previous" docker compose --env-file .env -f compose.yaml up -d --no-deps new-api
+            fi
+            exit 1
+          fi
+
+          echo "deployed $NEW_API_IMAGE"
+          docker image prune -f >/dev/null 2>&1 || true
+          REMOTE

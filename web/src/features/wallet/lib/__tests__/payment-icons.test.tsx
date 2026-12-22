@@ -26,6 +26,8 @@ test.each([
   [PAYMENT_TYPES.ALIPAY, 'Alipay'],
   [PAYMENT_TYPES.WECHAT, 'WeChat'],
   [PAYMENT_TYPES.STRIPE, 'Stripe'],
+  [PAYMENT_TYPES.USDT_TRC20, 'Tether'],
+  [PAYMENT_TYPES.USDT_ERC20, 'Tether'],
 ])(
   'the built-in %s icon preserves the requested size and payment color',
   (type, label) => {

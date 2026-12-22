@@ -118,6 +118,17 @@ const paymentSchema = z.object({
   EpayPlatformPublicKey: z.string(),
   Price: z.coerce.number().min(0),
   MinTopUp: z.coerce.number().min(0),
+  USDTEnabled: z.boolean(),
+  EpusdtBaseURL: z.string().refine((value) => {
+    const trimmed = value.trim()
+    if (!trimmed) return true
+    return /^https?:\/\//.test(trimmed)
+  }, 'Provide a valid URL starting with http:// or https://'),
+  EpusdtPID: z.string(),
+  EpusdtSecret: z.string(),
+  USDTTronEnabled: z.boolean(),
+  USDTEthereumEnabled: z.boolean(),
+  USDTMinTopUp: z.coerce.number().min(0),
   CustomCallbackAddress: z
     .string()
     .refine(
@@ -440,6 +451,13 @@ export function PaymentSettingsSection({
       EpayPlatformPublicKey: values.EpayPlatformPublicKey.trim(),
       Price: values.Price,
       MinTopUp: values.MinTopUp,
+      USDTEnabled: values.USDTEnabled,
+      EpusdtBaseURL: removeTrailingSlash(values.EpusdtBaseURL.trim()),
+      EpusdtPID: values.EpusdtPID.trim(),
+      EpusdtSecret: values.EpusdtSecret.trim(),
+      USDTTronEnabled: values.USDTTronEnabled,
+      USDTEthereumEnabled: values.USDTEthereumEnabled,
+      USDTMinTopUp: values.USDTMinTopUp,
       CustomCallbackAddress: removeTrailingSlash(values.CustomCallbackAddress),
       PayMethods: values.PayMethods.trim(),
       AmountOptions: values.AmountOptions.trim(),
@@ -485,6 +503,15 @@ export function PaymentSettingsSection({
       EpayPlatformPublicKey: initialRef.current.EpayPlatformPublicKey.trim(),
       Price: initialRef.current.Price,
       MinTopUp: initialRef.current.MinTopUp,
+      USDTEnabled: initialRef.current.USDTEnabled,
+      EpusdtBaseURL: removeTrailingSlash(
+        initialRef.current.EpusdtBaseURL.trim()
+      ),
+      EpusdtPID: initialRef.current.EpusdtPID.trim(),
+      EpusdtSecret: initialRef.current.EpusdtSecret.trim(),
+      USDTTronEnabled: initialRef.current.USDTTronEnabled,
+      USDTEthereumEnabled: initialRef.current.USDTEthereumEnabled,
+      USDTMinTopUp: initialRef.current.USDTMinTopUp,
       CustomCallbackAddress: removeTrailingSlash(
         initialRef.current.CustomCallbackAddress
       ),
@@ -571,6 +598,58 @@ export function PaymentSettingsSection({
 
     if (sanitized.MinTopUp !== initial.MinTopUp) {
       updates.push({ key: 'MinTopUp', value: sanitized.MinTopUp })
+    }
+
+    if (sanitized.USDTEnabled !== initial.USDTEnabled) {
+      updates.push({
+        key: 'payment_setting.usdt_enabled',
+        value: sanitized.USDTEnabled,
+      })
+    }
+
+    if (sanitized.EpusdtBaseURL !== initial.EpusdtBaseURL) {
+      updates.push({
+        key: 'payment_setting.epusdt_base_url',
+        value: sanitized.EpusdtBaseURL,
+      })
+    }
+
+    if (sanitized.EpusdtPID !== initial.EpusdtPID) {
+      updates.push({
+        key: 'payment_setting.epusdt_pid',
+        value: sanitized.EpusdtPID,
+      })
+    }
+
+    if (
+      sanitized.EpusdtSecret &&
+      sanitized.EpusdtSecret !== initial.EpusdtSecret
+    ) {
+      updates.push({
+        key: 'payment_setting.epusdt_secret',
+        value: sanitized.EpusdtSecret,
+      })
+    }
+
+    if (sanitized.USDTTronEnabled !== initial.USDTTronEnabled) {
+      updates.push({
+        key: 'payment_setting.usdt_tron_enabled',
+        value: sanitized.USDTTronEnabled,
+      })
+    }
+
+    if (sanitized.USDTEthereumEnabled !== initial.USDTEthereumEnabled) {
+      updates.push({
+        key: 'payment_setting.usdt_ethereum_enabled',
+        value: sanitized.USDTEthereumEnabled,
+      })
+    }
+
+    if (sanitized.USDTMinTopUp !== initial.USDTMinTopUp) {
+      updates.push({
+        key: 'payment_setting.usdt_min_topup',
+        value: sanitized.USDTMinTopUp,
+      })
     }
 
     if (sanitized.CustomCallbackAddress !== initial.CustomCallbackAddress) {
@@ -925,9 +1004,10 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[52rem] grid-cols-7'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
+                <TabsTrigger value='usdt'>USDT</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
                 <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
@@ -1385,6 +1465,198 @@ export function PaymentSettingsSection({
                     />
                   </div>
                 )}
+              </div>
+            </TabsContent>
+
+            <TabsContent value='usdt' className={paymentTabContentClassName}>
+              <div className='space-y-4'>
+                <div>
+                  <h3 className='text-lg font-medium'>{t('USDT Gateway')}</h3>
+                  <p className='text-muted-foreground text-sm'>
+                    {t('Configuration for Epusdt USDT payment integration')}
+                  </p>
+                </div>
+
+                <div className='rounded-md bg-blue-50 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100'>
+                  <p className='mb-2 font-medium'>
+                    {t('Webhook Configuration:')}
+                  </p>
+                  <ul className='list-inside list-disc space-y-1'>
+                    <li>
+                      {t('Webhook URL:')}{' '}
+                      <code className='rounded bg-blue-100 px-1 py-0.5 text-xs dark:bg-blue-900'>
+                        {'<ServerAddress>/api/usdt/webhook'}
+                      </code>
+                    </li>
+                    <li>
+                      {t(
+                        'Configure the merchant PID and secret in your Epusdt gateway.'
+                      )}
+                    </li>
+                  </ul>
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name='USDTEnabled'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Enable USDT payment')}</FormLabel>
+                        <FormDescription>
+                          {t('Allow users to top up with USDT through Epusdt')}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
+                  )}
+                />
+
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='EpusdtBaseURL'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Epusdt gateway URL')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='https://pay.example.com'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Base address provided by your Epusdt gateway')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='EpusdtPID'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Epusdt merchant PID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder='1000'
+                            autoComplete='off'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className='grid gap-6 md:grid-cols-2 md:items-start'>
+                  <FormField
+                    control={form.control}
+                    name='EpusdtSecret'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Epusdt merchant secret')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='password'
+                            placeholder={t('Enter new key to update')}
+                            autoComplete='new-password'
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank unless rotating the secret')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='USDTMinTopUp'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Minimum top-up (USD)')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            step='0.01'
+                            min={0}
+                            {...safeNumberFieldProps(field)}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Minimum recharge amount in USD')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='USDTTronEnabled'
+                    render={({ field }) => (
+                      <SettingsSwitchItem>
+                        <SettingsSwitchContent>
+                          <FormLabel>TRC20 (TRON)</FormLabel>
+                          <FormDescription>
+                            {t('Accept USDT on the TRON network')}
+                          </FormDescription>
+                        </SettingsSwitchContent>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </SettingsSwitchItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='USDTEthereumEnabled'
+                    render={({ field }) => (
+                      <SettingsSwitchItem>
+                        <SettingsSwitchContent>
+                          <FormLabel>ERC20 (Ethereum)</FormLabel>
+                          <FormDescription>
+                            {t(
+                              'Accept USDT on Ethereum; users pay network gas fees'
+                            )}
+                          </FormDescription>
+                        </SettingsSwitchContent>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </SettingsSwitchItem>
+                    )}
+                  />
+                </div>
               </div>
             </TabsContent>
 

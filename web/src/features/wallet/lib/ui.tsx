@@ -20,7 +20,12 @@ import i18next from 'i18next'
 import { CreditCard, Landmark } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { IconAlipay, IconWeChat, IconStripe } from '@/assets/brand-icons'
+import {
+  IconAlipay,
+  IconStripe,
+  IconTether,
+  IconWeChat,
+} from '@/assets/brand-icons'
 import { ReactIconByName } from '@/components/react-icon-by-name'
 
 import { PAYMENT_TYPES, PAYMENT_ICON_COLORS } from '../constants'
@@ -117,6 +122,14 @@ export function getPaymentIcon(
         <IconStripe
           className={className}
           style={{ color: PAYMENT_ICON_COLORS[PAYMENT_TYPES.STRIPE] }}
+        />
+      )
+    case PAYMENT_TYPES.USDT_TRC20:
+    case PAYMENT_TYPES.USDT_ERC20:
+      return (
+        <IconTether
+          className={className}
+          style={{ color: PAYMENT_ICON_COLORS[paymentType] }}
         />
       )
     case PAYMENT_TYPES.CREEM:
